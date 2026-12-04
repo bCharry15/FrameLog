@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"framelog/backend/internal/auth"
+	"framelog/backend/internal/catalog"
+	"framelog/backend/internal/config"
+	"framelog/backend/internal/database"
+	"framelog/backend/internal/reviews"
+	"framelog/backend/internal/tmdb"
 	"log"
 	"net/http"
 	"time"
-
-	"framelog/backend/internal/catalog"
-	"framelog/backend/internal/config"
-	"framelog/backend/internal/tmdb"
 )
 
 type HealthResponse struct {
@@ -32,19 +35,47 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 func main() {
 	appConfig, err := config.Load()
 	if err != nil {
-		log.Fatalf("Configuration error: %v", err)
+		log.Printf("Configuration error: %v", err)
+		return
 	}
 
-	log.Println("TMDB token loaded from configuration")
+	log.Println("Connecting to PostgreSQL...")
 
-	mux := http.NewServeMux()
+	db, err := database.Open(context.Background(), appConfig.DatabaseURL)
+	if err != nil {
+		log.Printf("Database initialization failed: %v", err)
+		return
+	}
+	defer db.Close()
+
+	log.Println("PostgreSQL connection established")
 
 	tmdbClient := tmdb.NewClient(appConfig.TMDBReadAccessToken)
 	catalogHandler := catalog.NewHandler(tmdbClient)
 
+	mux := http.NewServeMux()
+
 	mux.HandleFunc("GET /api/v1/health/live", healthHandler)
 	mux.HandleFunc("GET /api/v1/movies", catalogHandler.ListMovies)
+	mux.HandleFunc("GET /api/v1/movies/search", catalogHandler.SearchMovies)
 	mux.HandleFunc("GET /api/v1/movies/{id}", catalogHandler.GetMovie)
+	mux.HandleFunc("POST /api/v1/auth/register", auth.RegisterHandler(db))
+
+	originProtection := http.NewCrossOriginProtection()
+
+	reviewsHandler := reviews.NewHandler(db, tmdbClient)
+
+	mux.HandleFunc("GET /api/v1/movies/{id}/reviews", reviewsHandler.List)
+	mux.HandleFunc("GET /api/v1/movies/{id}/reviews/me", reviewsHandler.GetMine)
+	mux.Handle("PUT /api/v1/movies/{id}/reviews/me",
+		originProtection.Handler(http.HandlerFunc(reviewsHandler.Save)))
+
+	mux.Handle("POST /api/v1/auth/login",
+		originProtection.Handler(auth.LoginHandler(db, false)))
+	mux.HandleFunc("GET /api/v1/auth/me", auth.MeHandler(db))
+
+	mux.Handle("POST /api/v1/auth/logout",
+		originProtection.Handler(auth.LogoutHandler(db, false)))
 
 	server := &http.Server{
 		Addr:              "127.0.0.1:8080",
@@ -57,8 +88,7 @@ func main() {
 
 	log.Printf("FrameLog API listening on http://%s", server.Addr)
 
-	if err := server.ListenAndServe(); err != nil &&
-		err != http.ErrServerClosed {
-		log.Fatalf("Server failed: %v", err)
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Printf("Server failed: %v", err)
 	}
 }

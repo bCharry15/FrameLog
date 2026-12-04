@@ -59,5 +59,21 @@ export async function getMovieDetails(id: string): Promise<MovieDetails> {
     throw new Error('MOVIE_REQUEST_FAILED')
   }
 
+    return response.json()
+}
+
+export async function searchMovies(query: string): Promise<MoviePage> {
+  const params = new URLSearchParams({
+    q: query.trim(),
+  })
+
+  const response = await fetch(`/api/v1/movies/search?${params.toString()}`, {
+    signal: AbortSignal.timeout(10000),
+  })
+
+  if (!response.ok) {
+    throw new Error(`Movie search failed: ${response.status}`)
+  }
+
   return response.json()
 }

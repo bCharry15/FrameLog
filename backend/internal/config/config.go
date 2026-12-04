@@ -10,6 +10,7 @@ import (
 
 type Config struct {
 	TMDBReadAccessToken string
+	DatabaseURL         string
 }
 
 func Load() (Config, error) {
@@ -20,12 +21,17 @@ func Load() (Config, error) {
 	}
 
 	token := strings.TrimSpace(os.Getenv("TMDB_READ_ACCESS_TOKEN"))
-
 	if token == "" {
 		return Config{}, errors.New("TMDB_READ_ACCESS_TOKEN is required")
 	}
 
+	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if databaseURL == "" {
+		return Config{}, errors.New("DATABASE_URL is required")
+	}
+
 	return Config{
 		TMDBReadAccessToken: token,
+		DatabaseURL:         databaseURL,
 	}, nil
 }
