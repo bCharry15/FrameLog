@@ -59,9 +59,30 @@ func main() {
 	mux.HandleFunc("GET /api/v1/movies", catalogHandler.ListMovies)
 	mux.HandleFunc("GET /api/v1/movies/search", catalogHandler.SearchMovies)
 	mux.HandleFunc("GET /api/v1/movies/{id}", catalogHandler.GetMovie)
+	mux.HandleFunc("GET /api/v1/movies/{id}/trailer", catalogHandler.GetTrailer)
 	mux.HandleFunc("POST /api/v1/auth/register", auth.RegisterHandler(db))
 
 	originProtection := http.NewCrossOriginProtection()
+
+	passwordResetHandler, err := auth.NewPasswordResetHandler(db)
+	if err != nil {
+		log.Printf("Password reset configuration error: %v", err)
+		return
+	}
+
+	mux.Handle(
+		"POST /api/v1/auth/forgot-password",
+		originProtection.Handler(
+			http.HandlerFunc(passwordResetHandler.Forgot),
+		),
+	)
+
+	mux.Handle(
+		"POST /api/v1/auth/reset-password",
+		originProtection.Handler(
+			http.HandlerFunc(passwordResetHandler.Reset),
+		),
+	)
 
 	reviewsHandler := reviews.NewHandler(db, tmdbClient)
 
@@ -69,6 +90,12 @@ func main() {
 	mux.HandleFunc("GET /api/v1/movies/{id}/reviews/me", reviewsHandler.GetMine)
 	mux.Handle("PUT /api/v1/movies/{id}/reviews/me",
 		originProtection.Handler(http.HandlerFunc(reviewsHandler.Save)))
+	mux.Handle(
+		"DELETE /api/v1/movies/{id}/reviews/me",
+		originProtection.Handler(
+			http.HandlerFunc(reviewsHandler.DeleteMine),
+		),
+	)
 
 	mux.Handle("POST /api/v1/auth/login",
 		originProtection.Handler(auth.LoginHandler(db, false)))

@@ -43,6 +43,54 @@ type reviewResponse struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+func (h *Handler) DeleteMine(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+
+	movieID, ok := readMovieID(w, r)
+	if !ok {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	userID, err := auth.SessionUserID(ctx, h.db, r)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(
+			w,
+			http.StatusUnauthorized,
+			"SESSION_REQUIRED",
+			"Sign in to delete your review.",
+		)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+
+	result, err := h.db.Exec(ctx, `
+		DELETE FROM public.reviews
+		WHERE user_id = $1 AND tmdb_movie_id = $2
+	`, userID, movieID)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+
+	if result.RowsAffected() == 0 {
+		writeError(
+			w,
+			http.StatusNotFound,
+			"REVIEW_NOT_FOUND",
+			"You have not reviewed this movie.",
+		)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) Save(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
