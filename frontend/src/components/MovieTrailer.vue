@@ -9,13 +9,25 @@ interface Trailer {
   iso_3166_1: string
 }
 
-type TrailerLanguage = 'original' | 'es-419' | 'es-ES'
-
 const props = defineProps<{
   movieId: number
 }>()
 
-const language = ref<TrailerLanguage>('original')
+const subtitleOptions = [
+  { value: 'es', label: 'Español' },
+  { value: 'es-419', label: 'Español Latinoamérica' },
+  { value: 'es-ES', label: 'Español España' },
+  { value: 'en', label: 'Inglés' },
+  { value: 'pt', label: 'Portugués' },
+  { value: 'fr', label: 'Francés' },
+  { value: 'de', label: 'Alemán' },
+  { value: 'it', label: 'Italiano' },
+  { value: 'ja', label: 'Japonés' },
+  { value: 'ko', label: 'Coreano' },
+  { value: 'off', label: 'Sin subtítulos al iniciar' },
+]
+
+const subtitleLanguage = ref('es')
 const trailer = ref<Trailer | null>(null)
 const loading = ref(true)
 const errorMessage = ref('')
@@ -26,28 +38,15 @@ const languageNames = new Intl.DisplayNames(['es'], {
   type: 'language',
 })
 
-const selectedLabel = computed(() => {
-  switch (language.value) {
-    case 'es-419':
-      return 'Español Latinoamérica'
-    case 'es-ES':
-      return 'Español España'
-    default:
-      return 'Idioma original'
-  }
-})
-
 const trailerLabel = computed(() => {
-  if (language.value !== 'original') return selectedLabel.value
-
   const code = trailer.value?.iso_639_1
-  if (!code) return 'Idioma original'
+  if (!code) return 'Audio original'
 
   try {
     const name = languageNames.of(code)
-    return name ? `Idioma original · ${name}` : 'Idioma original'
+    return name ? `Audio original · ${name}` : 'Audio original'
   } catch {
-    return 'Idioma original'
+    return 'Audio original'
   }
 })
 
@@ -57,9 +56,12 @@ const embedUrl = computed(() => {
   const params = new URLSearchParams({
     playsinline: '1',
     hl: 'es',
-    cc_lang_pref: 'es',
-    cc_load_policy: '1',
   })
+
+  if (subtitleLanguage.value !== 'off') {
+    params.set('cc_load_policy', '1')
+    params.set('cc_lang_pref', subtitleLanguage.value)
+  }
 
   return `https://www.youtube.com/embed/${trailer.value.key}?${params}`
 })
@@ -70,13 +72,15 @@ const youtubeUrl = computed(() =>
     : '',
 )
 
+// Reloading the embedded player applies the caption preference.
+// It does not request a different trailer or change its audio.
+watch(subtitleLanguage, () => {
+  playing.value = false
+})
+
 watch(
-  () => [
-    props.movieId,
-    language.value,
-    retryVersion.value,
-  ] as const,
-  async ([movieId, selectedLanguage], _previous, onCleanup) => {
+  () => [props.movieId, retryVersion.value] as const,
+  async ([movieId], _previous, onCleanup) => {
     const controller = new AbortController()
     const timeout = window.setTimeout(
       () => controller.abort(),
@@ -96,12 +100,8 @@ watch(
     trailer.value = null
 
     try {
-      const params = new URLSearchParams({
-        language: selectedLanguage,
-      })
-
       const response = await fetch(
-        `/api/v1/movies/${movieId}/trailer?${params}`,
+        `/api/v1/movies/${movieId}/trailer?language=original`,
         { signal: controller.signal },
       )
 
@@ -142,22 +142,27 @@ watch(
       <h2>Un vistazo a la película</h2>
 
       <label class="language-picker">
-        <span>Idioma del tráiler</span>
+        <span>Preferencia de subtítulos</span>
 
-        <select v-model="language">
-          <option value="original">Idioma original</option>
-          <option value="es-419">Español Latinoamérica</option>
-          <option value="es-ES">Español España</option>
+        <select v-model="subtitleLanguage">
+          <option
+            v-for="option in subtitleOptions"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
         </select>
       </label>
     </div>
 
     <p v-if="loading" class="trailer-message" role="status">
-      Buscando el tráiler en {{ selectedLabel.toLowerCase() }}…
+      Buscando el tráiler en su idioma original…
     </p>
 
     <div v-else-if="errorMessage" class="trailer-message">
       <p role="alert">{{ errorMessage }}</p>
+
       <button type="button" @click="retryVersion++">
         Reintentar
       </button>
@@ -169,7 +174,7 @@ watch(
       <div class="video-container">
         <iframe
           v-if="playing"
-          :key="trailer.key"
+          :key="`${trailer.key}-${subtitleLanguage}`"
           :src="embedUrl"
           :title="`${trailer.name} · ${trailerLabel}`"
           allow="encrypted-media; picture-in-picture; fullscreen"
@@ -184,10 +189,17 @@ watch(
           @click="playing = true"
         >
           <span class="play-icon" aria-hidden="true">▶</span>
-          <strong>Ver tráiler</strong>
+          <strong>Ver tráiler en idioma original</strong>
           <span>{{ trailer.name }}</span>
         </button>
       </div>
+
+      <p class="trailer-message">
+        Los subtítulos dependen de las pistas disponibles en YouTube.
+        Si no aparece el idioma elegido, revisa
+        ⚙ → Subtítulos dentro del reproductor.
+        Al cambiar esta preferencia, el vídeo vuelve al inicio.
+      </p>
 
       <a
         class="youtube-link"
@@ -199,20 +211,9 @@ watch(
       </a>
     </template>
 
-    <div v-else class="trailer-message" role="status">
-      <p>
-        No encontramos un tráiler disponible en
-        {{ selectedLabel.toLowerCase() }} para esta película.
-      </p>
-
-      <button
-        v-if="language !== 'original'"
-        type="button"
-        @click="language = 'original'"
-      >
-        Buscar en idioma original
-      </button>
-    </div>
+    <p v-else class="trailer-message" role="status">
+      No encontramos un tráiler en el idioma original de esta película.
+    </p>
   </section>
 </template>
 
