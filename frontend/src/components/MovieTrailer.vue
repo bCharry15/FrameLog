@@ -51,11 +51,18 @@ const trailerLabel = computed(() => {
   }
 })
 
-const embedUrl = computed(() =>
-  trailer.value
-    ? `https://www.youtube.com/embed/${trailer.value.key}?playsinline=1`
-    : '',
-)
+const embedUrl = computed(() => {
+  if (!trailer.value) return ''
+
+  const params = new URLSearchParams({
+    playsinline: '1',
+    hl: 'es',
+    cc_lang_pref: 'es',
+    cc_load_policy: '1',
+  })
+
+  return `https://www.youtube.com/embed/${trailer.value.key}?${params}`
+})
 
 const youtubeUrl = computed(() =>
   trailer.value
