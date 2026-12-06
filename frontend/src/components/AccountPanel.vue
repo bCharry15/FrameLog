@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import PasswordRecovery from '@/components/PasswordRecovery.vue'
 
 interface Account {
   id: number
@@ -7,20 +8,21 @@ interface Account {
   display_name: string
 }
 
-type Mode = 'login' | 'register'
-
 const emit = defineEmits<{
-  'session-changed': []
+  authenticated: [account: Account]
 }>()
 
-const authPath = '/api/v1/auth'
-const mode = ref<Mode>('login')
-const account = ref<Account | null>(null)
+const mode = ref<'login' | 'register'>('login')
 const username = ref('')
 const displayName = ref('')
 const email = ref('')
 const password = ref('')
-const isBusy = ref(true)
+
+const checkingSession = ref(true)
+const busy = ref(false)
+const showPassword = ref(false)
+const recoveryNotice = ref(false)
+
 const errorMessage = ref('')
 const successMessage = ref('')
 
@@ -32,17 +34,8 @@ const registrationErrors: Record<string, string> = {
   INVALID_PASSWORD: 'Usa una contraseña de 15 a 128 caracteres.',
 }
 
-function switchMode() {
-  if (isBusy.value) return
-
-  mode.value = mode.value === 'login' ? 'register' : 'login'
-  password.value = ''
-  errorMessage.value = ''
-  successMessage.value = ''
-}
-
 async function authRequest(path: string, options: RequestInit = {}) {
-  return fetch(`${authPath}${path}`, {
+  return fetch(`/api/v1/auth${path}`, {
     ...options,
     credentials: 'same-origin',
     cache: 'no-store',
@@ -50,44 +43,72 @@ async function authRequest(path: string, options: RequestInit = {}) {
   })
 }
 
-async function loadAccount() {
+function switchMode() {
+  if (busy.value) return
+
+  mode.value = mode.value === 'login' ? 'register' : 'login'
+  password.value = ''
+  showPassword.value = false
+  errorMessage.value = ''
+  successMessage.value = ''
+  recoveryNotice.value = false
+}
+
+function openRecovery() {
+  if (busy.value) return
+
+  password.value = ''
+  showPassword.value = false
+  errorMessage.value = ''
+  successMessage.value = ''
+  recoveryNotice.value = true
+}
+
+function closeRecovery() {
+  recoveryNotice.value = false
+  mode.value = 'login'
+  errorMessage.value = ''
+  successMessage.value = ''
+}
+
+async function checkSession() {
+  checkingSession.value = true
+  errorMessage.value = ''
+
   try {
     const response = await authRequest('/me')
 
-    if (response.status === 401) {
-      account.value = null
-      emit('session-changed')
-      return
-    }
+    if (response.status === 401) return
 
     if (!response.ok) {
       throw new Error('SESSION_CHECK_FAILED')
     }
 
-    account.value = await response.json()
-    emit('session-changed')
+    const account: Account = await response.json()
+    emit('authenticated', account)
   } catch {
-    errorMessage.value = 'No pudimos comprobar tu sesión. Recarga la página.'
+    errorMessage.value =
+      'No pudimos comprobar tu sesión. Puedes intentar iniciar sesión.'
   } finally {
-    isBusy.value = false
+    checkingSession.value = false
   }
 }
 
-async function submitAccount() {
-  if (isBusy.value) return
+async function submit() {
+  if (busy.value || checkingSession.value) return
 
-  isBusy.value = true
+  busy.value = true
   errorMessage.value = ''
   successMessage.value = ''
 
-  const isRegistering = mode.value === 'register'
+  const registering = mode.value === 'register'
 
   const credentials = {
     email: email.value.trim(),
     password: password.value,
   }
 
-  const payload = isRegistering
+  const payload = registering
     ? {
         ...credentials,
         username: username.value.trim(),
@@ -97,7 +118,7 @@ async function submitAccount() {
 
   try {
     const response = await authRequest(
-      isRegistering ? '/register' : '/login',
+      registering ? '/register' : '/login',
       {
         method: 'POST',
         headers: {
@@ -108,13 +129,12 @@ async function submitAccount() {
     )
 
     if (!response.ok) {
-      if (isRegistering) {
+      if (registering) {
         const data = await response.json().catch(() => null)
-        const code = data?.error?.code
 
         errorMessage.value =
-          registrationErrors[code] ??
-          'No pudimos crear la cuenta. Intenta de nuevo.'
+          registrationErrors[data?.error?.code] ??
+          'No pudimos crear tu cuenta. Intenta de nuevo.'
       } else {
         errorMessage.value =
           response.status === 401
@@ -125,217 +145,320 @@ async function submitAccount() {
       return
     }
 
-    if (isRegistering) {
+    if (registering) {
       mode.value = 'login'
       username.value = ''
       displayName.value = ''
       successMessage.value = 'Cuenta creada. Ya puedes iniciar sesión.'
     } else {
-      account.value = await response.json()
-      emit('session-changed')
+      const account: Account = await response.json()
+      emit('authenticated', account)
     }
 
     password.value = ''
+    showPassword.value = false
   } catch {
-    errorMessage.value = 'No pudimos completar la solicitud. Intenta de nuevo.'
+    errorMessage.value =
+      'No pudimos conectar con FrameLog. Comprueba que el backend esté ejecutándose.'
   } finally {
-    isBusy.value = false
+    busy.value = false
   }
 }
 
-async function signOut() {
-  if (isBusy.value) return
-
-  isBusy.value = true
-  errorMessage.value = ''
-  successMessage.value = ''
-
-  try {
-    const response = await authRequest('/logout', {
-      method: 'POST',
-    })
-
-    if (!response.ok) {
-      throw new Error('SIGN_OUT_FAILED')
-    }
-
-    account.value = null
-    email.value = ''
-    password.value = ''
-
-    emit('session-changed')
-  } catch {
-    errorMessage.value = 'No pudimos cerrar sesión. Intenta de nuevo.'
-  } finally {
-    isBusy.value = false
-  }
-}
-
-onMounted(loadAccount)
+onMounted(checkSession)
 </script>
 
 <template>
-  <section
-    class="account-panel"
-    aria-label="Cuenta de FrameLog"
-    :aria-busy="isBusy"
-  >
-    <div v-if="account" class="account-controls">
-      <p>
-        Hola, <strong>{{ account.display_name }}</strong>
+  <section class="access-panel" :aria-busy="checkingSession || busy">
+    <template v-if="checkingSession">
+      <p class="access-eyebrow">FRAMELOG</p>
+      <h2>Preparando tu entrada…</h2>
+      <p class="access-description" role="status">
+        Comprobando tu sesión.
+      </p>
+    </template>
+
+    <PasswordRecovery
+      v-else-if="recoveryNotice"
+      @back="closeRecovery"
+    />
+
+    <template v-else>
+      <p class="access-eyebrow">
+        {{
+          mode === 'login'
+            ? 'TU PRÓXIMA HISTORIA EMPIEZA AQUÍ'
+            : 'HAZ ESPACIO PARA EL CINE'
+        }}
       </p>
 
-      <button type="button" :disabled="isBusy" @click="signOut">
-        Cerrar sesión
-      </button>
-    </div>
+      <h2>
+        {{ mode === 'login' ? 'Vuelve a tu butaca.' : 'Crea tu cuenta.' }}
+      </h2>
 
-    <form v-else class="account-controls" @submit.prevent="submitAccount">
-      <template v-if="mode === 'register'">
-        <label>
-          Usuario
-          <input
-            v-model="username"
-            autocomplete="username"
-            pattern="[a-zA-Z0-9_]{3,30}"
-            title="Entre 3 y 30 letras, números o guiones bajos"
-            :disabled="isBusy"
-            required
-          />
-        </label>
-
-        <label>
-          Nombre visible
-          <input
-            v-model="displayName"
-            autocomplete="nickname"
-            maxlength="80"
-            :disabled="isBusy"
-            required
-          />
-        </label>
-      </template>
-
-      <label>
-        Correo
-        <input
-          v-model="email"
-          type="email"
-          :autocomplete="mode === 'register' ? 'email' : 'username'"
-          maxlength="254"
-          :disabled="isBusy"
-          required
-        />
-      </label>
-
-      <label>
-        Contraseña
-        <input
-          :key="mode"
-          v-model="password"
-          type="password"
-          :autocomplete="
-            mode === 'register' ? 'new-password' : 'current-password'
-          "
-          :minlength="mode === 'register' ? 15 : undefined"
-          :maxlength="mode === 'register' ? 128 : undefined"
-          :disabled="isBusy"
-          required
-        />
-      </label>
-
-      <button type="submit" :disabled="isBusy">
-        {{ mode === 'register' ? 'Crear cuenta' : 'Iniciar sesión' }}
-      </button>
-
-      <button
-        class="secondary-button"
-        type="button"
-        :disabled="isBusy"
-        @click="switchMode"
-      >
+      <p class="access-description">
         {{
-          mode === 'register'
-            ? 'Volver al inicio de sesión'
-            : 'Crear una cuenta'
+          mode === 'login'
+            ? 'Entra, descubre una película y deja tu propia reseña.'
+            : 'Un lugar para las películas que viste y las historias que te dejaron.'
         }}
-      </button>
-    </form>
+      </p>
 
-    <p v-if="isBusy" role="status">Un momento…</p>
+      <form class="access-form" @submit.prevent="submit">
+        <template v-if="mode === 'register'">
+          <label>
+            Nombre de usuario
+            <input
+              v-model="username"
+              autocomplete="username"
+              placeholder="Tu nombre en FrameLog"
+              pattern="[a-zA-Z0-9_]{3,30}"
+              title="Entre 3 y 30 letras, números o guiones bajos"
+              maxlength="30"
+              :disabled="busy"
+              required
+            />
+          </label>
 
-    <p v-if="successMessage" class="success-message" role="status">
-      {{ successMessage }}
-    </p>
+          <label>
+            Nombre visible
+            <input
+              v-model="displayName"
+              autocomplete="nickname"
+              placeholder="¿Cómo quieres aparecer?"
+              maxlength="80"
+              :disabled="busy"
+              required
+            />
+          </label>
+        </template>
 
-    <p v-if="errorMessage" class="error-message" role="alert">
-      {{ errorMessage }}
-    </p>
+        <label>
+          Correo electrónico
+          <input
+            v-model="email"
+            type="email"
+            :autocomplete="mode === 'register' ? 'email' : 'username'"
+            placeholder="tu@correo.com"
+            maxlength="254"
+            :disabled="busy"
+            required
+          />
+        </label>
+
+        <label>
+          Contraseña
+          <span class="password-field">
+            <input
+              :key="mode"
+              v-model="password"
+              :type="showPassword ? 'text' : 'password'"
+              :autocomplete="
+                mode === 'register' ? 'new-password' : 'current-password'
+              "
+              :minlength="mode === 'register' ? 15 : undefined"
+              :maxlength="mode === 'register' ? 128 : undefined"
+              :disabled="busy"
+              placeholder="Tu contraseña"
+              required
+            />
+
+            <button
+              class="password-toggle"
+              type="button"
+              :disabled="busy"
+              :aria-pressed="showPassword"
+              @click="showPassword = !showPassword"
+            >
+              {{ showPassword ? 'Ocultar' : 'Mostrar' }}
+            </button>
+          </span>
+        </label>
+
+        <p v-if="mode === 'register'" class="field-hint">
+          Usa una contraseña de 15 a 128 caracteres.
+        </p>
+
+        <button
+          v-if="mode === 'login'"
+          class="text-button recovery-button"
+          type="button"
+          :disabled="busy"
+          @click="openRecovery"
+        >
+          ¿Olvidaste tu contraseña?
+        </button>
+
+        <p v-if="errorMessage" class="error-message" role="alert">
+          {{ errorMessage }}
+        </p>
+
+        <p v-if="successMessage" class="success-message" role="status">
+          {{ successMessage }}
+        </p>
+
+        <button class="access-submit" type="submit" :disabled="busy">
+          {{
+            busy
+              ? 'Un momento…'
+              : mode === 'login'
+                ? 'Entrar a FrameLog →'
+                : 'Crear mi cuenta →'
+          }}
+        </button>
+      </form>
+
+      <div class="access-switch">
+        <span>
+          {{ mode === 'login' ? '¿Primera vez por aquí?' : '¿Ya tienes cuenta?' }}
+        </span>
+
+        <button
+          class="text-button"
+          type="button"
+          :disabled="busy"
+          @click="switchMode"
+        >
+          {{ mode === 'login' ? 'Crear una cuenta' : 'Iniciar sesión' }}
+        </button>
+      </div>
+    </template>
   </section>
 </template>
 
 <style scoped>
-.account-panel {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 1rem 1.5rem;
+.access-panel {
+  width: 100%;
 }
 
-.account-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
+.access-eyebrow {
+  margin-bottom: 1rem;
+  color: #ffca65;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+
+h2 {
+  margin: 0;
+  color: #faf8f4;
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+
+.access-description {
+  margin-top: 1rem;
+  color: #a8adbc;
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.access-form {
+  display: grid;
+  gap: 1.1rem;
+  margin-top: 2rem;
 }
 
 label {
   display: grid;
-  gap: 0.25rem;
-  min-width: 0;
+  gap: 0.5rem;
+  color: #e4e5eb;
+  font-size: 0.85rem;
 }
 
 input {
   box-sizing: border-box;
   width: 100%;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid #3a4050;
-  border-radius: 8px;
-  background: #191c24;
-  color: #f2f3f7;
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid #343846;
+  border-radius: 10px;
+  background: #10131b;
+  color: #fff;
   font: inherit;
 }
 
-button {
+.password-field {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid #343846;
+  border-radius: 10px;
+  background: #10131b;
+}
+
+.password-field input {
+  border: 0;
+  border-radius: 0;
+}
+
+.password-toggle {
+  flex-shrink: 0;
   margin: 0;
-}
-
-button:disabled {
-  opacity: 0.6;
-  cursor: wait;
-}
-
-.secondary-button {
-  border: 1px solid #3a4050;
+  padding: 0.8rem;
+  border: 0;
   background: transparent;
-  color: #f2f3f7;
+  color: #c3c8d3;
+  font-size: 0.75rem;
 }
 
-.success-message,
+.text-button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #ffca65;
+  font: inherit;
+  cursor: pointer;
+}
+
+.recovery-button {
+  justify-self: end;
+  font-size: 0.8rem;
+}
+
+.access-submit {
+  width: 100%;
+  margin: 0.25rem 0 0;
+  padding: 1rem;
+  border: 0;
+  border-radius: 10px;
+  background: #ffca65;
+  color: #17130d;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.access-switch {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.75rem;
+  color: #a8adbc;
+  font-size: 0.85rem;
+}
+
+.field-hint {
+  color: #a8adbc;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
 .error-message {
-  margin-top: 0.5rem;
+  color: #ffaaaa;
+  font-size: 0.85rem;
 }
 
 .success-message {
-  color: #9ee6b8;
+  color: #9ee6bc;
+  font-size: 0.85rem;
 }
 
-.error-message {
-  color: #ff9b9b;
-}
-
-@media (max-width: 540px) {
-  .account-controls > label {
-    width: 100%;
-  }
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 </style>

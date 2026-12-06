@@ -22,7 +22,12 @@ func (h *Handler) SearchMovies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	page, err := h.client.Search(r.Context(), query)
+	pageNumber, ok := readCatalogPage(w, r)
+	if !ok {
+		return
+	}
+
+	page, err := h.client.Search(r.Context(), query, pageNumber)
 	if err != nil {
 		log.Printf("Failed to search movies: %v", err)
 

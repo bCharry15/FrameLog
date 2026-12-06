@@ -3,15 +3,18 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"log"
+	"net/http"
+	"time"
+
 	"framelog/backend/internal/auth"
 	"framelog/backend/internal/catalog"
 	"framelog/backend/internal/config"
 	"framelog/backend/internal/database"
 	"framelog/backend/internal/reviews"
 	"framelog/backend/internal/tmdb"
-	"log"
-	"net/http"
-	"time"
+	"framelog/backend/internal/watchlist"
+	"framelog/backend/internal/webui"
 )
 
 type HealthResponse struct {
@@ -51,24 +54,45 @@ func main() {
 	log.Println("PostgreSQL connection established")
 
 	tmdbClient := tmdb.NewClient(appConfig.TMDBReadAccessToken)
+
 	catalogHandler := catalog.NewHandler(tmdbClient)
-
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("GET /api/v1/health/live", healthHandler)
-	mux.HandleFunc("GET /api/v1/movies", catalogHandler.ListMovies)
-	mux.HandleFunc("GET /api/v1/movies/search", catalogHandler.SearchMovies)
-	mux.HandleFunc("GET /api/v1/movies/{id}", catalogHandler.GetMovie)
-	mux.HandleFunc("GET /api/v1/movies/{id}/trailer", catalogHandler.GetTrailer)
-	mux.HandleFunc("POST /api/v1/auth/register", auth.RegisterHandler(db))
-
-	originProtection := http.NewCrossOriginProtection()
+	reviewsHandler := reviews.NewHandler(db, tmdbClient)
+	watchlistHandler := watchlist.NewHandler(db, tmdbClient)
 
 	passwordResetHandler, err := auth.NewPasswordResetHandler(db)
 	if err != nil {
 		log.Printf("Password reset configuration error: %v", err)
 		return
 	}
+
+	mux := http.NewServeMux()
+	originProtection := http.NewCrossOriginProtection()
+
+	mux.HandleFunc("GET /api/v1/health/live", healthHandler)
+
+	mux.HandleFunc("GET /api/v1/movies", catalogHandler.ListMovies)
+	mux.HandleFunc("GET /api/v1/genres", catalogHandler.GetGenres)
+	mux.HandleFunc("GET /api/v1/movies/search", catalogHandler.SearchMovies)
+	mux.HandleFunc("GET /api/v1/movies/{id}", catalogHandler.GetMovie)
+	mux.HandleFunc("GET /api/v1/movies/{id}/trailer", catalogHandler.GetTrailer)
+	mux.HandleFunc(
+		"GET /api/v1/movies/{id}/providers",
+		catalogHandler.GetProviders,
+	)
+
+	mux.HandleFunc("POST /api/v1/auth/register", auth.RegisterHandler(db))
+
+	mux.Handle(
+		"POST /api/v1/auth/login",
+		originProtection.Handler(auth.LoginHandler(db, appConfig.CookieSecure)),
+	)
+
+	mux.HandleFunc("GET /api/v1/auth/me", auth.MeHandler(db))
+
+	mux.Handle(
+		"POST /api/v1/auth/logout",
+		originProtection.Handler(auth.LogoutHandler(db, appConfig.CookieSecure)),
+	)
 
 	mux.Handle(
 		"POST /api/v1/auth/forgot-password",
@@ -84,12 +108,23 @@ func main() {
 		),
 	)
 
-	reviewsHandler := reviews.NewHandler(db, tmdbClient)
+	mux.HandleFunc(
+		"GET /api/v1/movies/{id}/reviews",
+		reviewsHandler.List,
+	)
 
-	mux.HandleFunc("GET /api/v1/movies/{id}/reviews", reviewsHandler.List)
-	mux.HandleFunc("GET /api/v1/movies/{id}/reviews/me", reviewsHandler.GetMine)
-	mux.Handle("PUT /api/v1/movies/{id}/reviews/me",
-		originProtection.Handler(http.HandlerFunc(reviewsHandler.Save)))
+	mux.HandleFunc(
+		"GET /api/v1/movies/{id}/reviews/me",
+		reviewsHandler.GetMine,
+	)
+
+	mux.Handle(
+		"PUT /api/v1/movies/{id}/reviews/me",
+		originProtection.Handler(
+			http.HandlerFunc(reviewsHandler.Save),
+		),
+	)
+
 	mux.Handle(
 		"DELETE /api/v1/movies/{id}/reviews/me",
 		originProtection.Handler(
@@ -97,15 +132,34 @@ func main() {
 		),
 	)
 
-	mux.Handle("POST /api/v1/auth/login",
-		originProtection.Handler(auth.LoginHandler(db, false)))
-	mux.HandleFunc("GET /api/v1/auth/me", auth.MeHandler(db))
+	mux.HandleFunc(
+		"GET /api/v1/watchlist",
+		watchlistHandler.List,
+	)
 
-	mux.Handle("POST /api/v1/auth/logout",
-		originProtection.Handler(auth.LogoutHandler(db, false)))
+	mux.HandleFunc(
+		"GET /api/v1/movies/{id}/watchlist/me",
+		watchlistHandler.Status,
+	)
+
+	mux.Handle(
+		"PUT /api/v1/movies/{id}/watchlist/me",
+		originProtection.Handler(
+			http.HandlerFunc(watchlistHandler.Save),
+		),
+	)
+
+	mux.Handle(
+		"DELETE /api/v1/movies/{id}/watchlist/me",
+		originProtection.Handler(
+			http.HandlerFunc(watchlistHandler.Delete),
+		),
+	)
+
+	mux.Handle("/", webui.NewHandler("./public"))
 
 	server := &http.Server{
-		Addr:              "127.0.0.1:8080",
+		Addr:              appConfig.HTTPAddr,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -115,7 +169,8 @@ func main() {
 
 	log.Printf("FrameLog API listening on http://%s", server.Addr)
 
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := server.ListenAndServe(); err != nil &&
+		err != http.ErrServerClosed {
 		log.Printf("Server failed: %v", err)
 	}
 }

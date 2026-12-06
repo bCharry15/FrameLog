@@ -1,0 +1,688 @@
+/* FrameLog cinema theme */
+
+:root {
+  color-scheme: dark;
+  --cinema-bg: #101111;
+  --cinema-surface: #191b1c;
+  --cinema-text: #f5f6f6;
+  --cinema-muted: #b1b7bb;
+  --cinema-brand: #29d99b;
+  --cinema-border: #ffffff18;
+}
+
+/* Readable base typography */
+
+html {
+  font-size: 18px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--cinema-bg);
+  color: var(--cinema-text);
+  font-family:
+    Inter,
+    "Segoe UI",
+    Arial,
+    sans-serif;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  min-height: 100vh;
+  background: var(--cinema-bg);
+}
+
+#app button,
+#app input,
+#app select,
+#app textarea {
+  font-family: inherit;
+}
+
+/* Homepage: full-width composition */
+
+#app .cinema-page {
+  --gold: var(--cinema-brand);
+  --text: var(--cinema-text);
+  --muted: var(--cinema-muted);
+
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding-top: 0;
+  background: var(--cinema-bg);
+}
+
+/* Hero blends into the page instead of looking like a card */
+
+#app .cinema-hero {
+  min-height: clamp(620px, 83svh, 950px);
+  align-items: flex-end;
+  border: 0;
+  border-radius: 0;
+  background: var(--cinema-bg);
+}
+
+#app .hero-image {
+  object-position: center 25%;
+}
+
+#app .hero-shade {
+  background:
+    linear-gradient(
+      0deg,
+      #101111 0%,
+      #101111d9 10%,
+      #10111155 38%,
+      transparent 72%
+    ),
+    linear-gradient(
+      90deg,
+      #050707ed 0%,
+      #050707b8 28%,
+      #05070750 52%,
+      transparent 80%
+    );
+}
+
+#app .hero-content {
+  width: min(64%, 1000px);
+  padding: 6rem clamp(1.5rem, 4vw, 5rem) 7rem;
+}
+
+#app .hero-content h1 {
+  max-width: 13ch;
+  font-size: clamp(3rem, 5.6vw, 6.5rem);
+  font-weight: 850;
+  line-height: 1.04;
+  letter-spacing: -0.055em;
+  text-shadow: 0 3px 28px #00000050;
+}
+
+#app .hero-overview {
+  max-width: 58ch;
+  margin-top: 1.25rem;
+  color: #d2d7d8;
+  font-size: 1rem;
+  line-height: 1.8;
+}
+
+#app .hero-metadata {
+  font-size: 1rem;
+}
+
+#app .hero-rating {
+  color: #ffda76;
+}
+
+#app .hero-bottom {
+  right: clamp(1.5rem, 4vw, 5rem);
+  bottom: 2.5rem;
+  left: clamp(1.5rem, 4vw, 5rem);
+}
+
+#app .hero-caption {
+  color: #c0c7c6;
+}
+
+#app .hero-dot.active::after {
+  background: #fff;
+}
+
+#app .eyebrow {
+  color: var(--cinema-brand);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+}
+
+#app .live-dot,
+#app .filter-dot {
+  background: var(--cinema-brand);
+  box-shadow: none;
+}
+
+/* Buttons */
+
+#app .gold-button,
+#app .primary-link {
+  border-color: #fff;
+  border-radius: 7px;
+  background: #fff;
+  color: #111;
+  box-shadow: none;
+}
+
+#app .gold-button:hover,
+#app .primary-link:hover {
+  border-color: var(--cinema-brand);
+  background: var(--cinema-brand);
+  color: #071810;
+}
+
+#app .glass-button {
+  border-color: #ffffff40;
+  border-radius: 7px;
+  background: #ffffff0d;
+  color: #fff;
+}
+
+#app .outline-button {
+  border-color: #ffffff30;
+  border-radius: 7px;
+  background: #ffffff05;
+  color: #e8ecea;
+}
+
+#app .outline-button:hover:not(:disabled) {
+  border-color: var(--cinema-brand);
+  color: var(--cinema-brand);
+}
+
+#app .text-link,
+#app .watchlist-link,
+#app .sidebar-footer a,
+#app .catalog-footer a {
+  color: var(--cinema-brand);
+}
+
+/* Horizontal movie rows */
+
+#app .film-section {
+  margin-top: 1.5rem;
+  padding-inline: clamp(1.25rem, 3.5vw, 4rem);
+}
+
+#app .row-heading {
+  align-items: center;
+  margin-bottom: 1.1rem;
+}
+
+#app .row-heading h2 {
+  font-size: clamp(1.5rem, 2.3vw, 2.2rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+#app .row-heading h2 span,
+#app .catalog-heading h2 span {
+  color: var(--cinema-brand);
+}
+
+#app .film-rail {
+  grid-auto-columns: clamp(190px, 13.5vw, 255px);
+  gap: 0.85rem;
+  padding-block: 0.5rem 1.5rem;
+  scrollbar-color: #ffffff30 transparent;
+}
+
+/* Poster cards */
+
+#app .film-card .poster {
+  border: 1px solid #ffffff0c;
+  border-radius: 9px;
+  background: #1d2020;
+  box-shadow: none;
+}
+
+#app .film-card .poster-shade {
+  background: linear-gradient(transparent 25%, #000000b0);
+}
+
+#app .film-card .score-badge {
+  top: 9px;
+  right: 9px;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 5px;
+  background: #000000c9;
+  font-size: 0.9rem;
+}
+
+#app .film-card .score-badge > span:first-child {
+  color: #ffda76;
+}
+
+#app .film-card .poster-action {
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+#app .film-card .action-arrow {
+  border-color: #ffffff50;
+  background: #00000050;
+}
+
+#app .film-card .film-info {
+  padding-top: 0.65rem;
+}
+
+#app .film-card .film-info h3 {
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+#app .film-card .film-year {
+  color: #a7b1b0;
+  font-size: 0.8rem;
+}
+
+#app .film-link:hover .poster,
+#app .film-link:focus-visible .poster {
+  border-color: var(--cinema-brand);
+  box-shadow: 0 12px 28px #00000055;
+}
+
+#app .film-link:focus-visible {
+  outline-color: var(--cinema-brand);
+}
+
+/* Browse section */
+
+#app .catalog-layout {
+  grid-template-columns: 235px minmax(0, 1fr);
+  gap: 2rem;
+  margin-top: 2rem;
+  margin-inline: clamp(1.25rem, 3.5vw, 4rem);
+  padding-top: 2rem;
+  border-color: var(--cinema-border);
+}
+
+#app .catalog-heading h2 {
+  font-size: clamp(2rem, 3vw, 3.2rem);
+  line-height: 1.12;
+}
+
+#app .catalog-heading .muted {
+  max-width: 65ch;
+  color: var(--cinema-muted);
+  font-size: 1rem;
+}
+
+#app .sidebar {
+  padding: 1.2rem;
+  border-color: var(--cinema-border);
+  border-radius: 12px;
+  background: #161819;
+}
+
+#app .sidebar-heading h2 {
+  color: var(--cinema-text);
+}
+
+#app .genre-button {
+  min-height: 46px;
+  color: #bdc6c4;
+  font-size: 0.95rem;
+}
+
+#app .genre-button.selected {
+  border-color: #29d99b30;
+  background: #29d99b14;
+  color: var(--cinema-brand);
+}
+
+#app .genre-button.selected > span:last-child {
+  color: var(--cinema-brand);
+}
+
+#app .search-controls input,
+#app .sort-control select {
+  border-color: #ffffff25;
+  background: #1b1e1f;
+  color: #f5f6f6;
+}
+
+#app .search-controls input {
+  min-height: 54px;
+  font-size: 1rem;
+}
+
+#app .catalog-toolbar {
+  border-color: var(--cinema-border);
+}
+
+#app .filter-note,
+#app .results-summary,
+#app .sort-control {
+  color: #b9c2c0;
+  font-size: 0.9rem;
+}
+
+#app .movie-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.75rem 1rem;
+}
+
+#app .status-panel {
+  border-color: var(--cinema-border);
+  background: #171a1b;
+}
+
+#app .catalog-footer {
+  margin-inline: clamp(1.25rem, 3.5vw, 4rem);
+  border-color: var(--cinema-border);
+}
+
+#app .footer-brand span {
+  color: var(--cinema-brand);
+}
+
+#app .rated-section {
+  margin-top: 3rem;
+}
+
+/* Movie detail: wider, more legible */
+
+#app .movie-details {
+  width: min(calc(100% - 5rem), 1700px);
+  padding-top: 2rem;
+}
+
+#app .movie-layout {
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: clamp(2rem, 4vw, 4.5rem);
+}
+
+#app .movie-poster {
+  border-radius: 10px;
+  box-shadow: 0 20px 50px #00000055;
+}
+
+#app .movie-header h1 {
+  font-size: clamp(2.8rem, 4.6vw, 5rem);
+  line-height: 1.07;
+}
+
+#app .movie-header {
+  border-color: var(--cinema-border);
+}
+
+#app .movie-metadata,
+#app .original-title,
+#app .synopsis-text {
+  font-size: 1rem;
+}
+
+#app .synopsis-text {
+  max-width: 80ch;
+  color: #c4cecb;
+  line-height: 1.85;
+}
+
+#app .synopsis h2 {
+  font-size: 1.6rem;
+}
+
+#app .section-eyebrow {
+  color: var(--cinema-brand);
+}
+
+#app .genres li {
+  border-color: #ffffff24;
+  background: #ffffff04;
+  color: #d4ddda;
+  font-size: 0.85rem;
+}
+
+#app .poster-caption {
+  font-size: 0.85rem;
+}
+
+#app .back-link {
+  color: #c2ccca;
+  font-size: 0.95rem;
+}
+
+#app .back-link:hover {
+  color: var(--cinema-brand);
+}
+
+/* Watchlist controls */
+
+#app .watchlist-button {
+  border-color: #fff;
+  border-radius: 7px;
+  background: #fff;
+  color: #111;
+  font-size: 0.95rem;
+}
+
+#app .watchlist-button.saved {
+  border-color: #29d99b55;
+  background: #29d99b12;
+  color: var(--cinema-brand);
+}
+
+#app .list-link {
+  color: #d1dbd7;
+  font-size: 0.95rem;
+}
+
+/* Streaming availability: compact platform tiles */
+
+#app .providers-section {
+  padding: 1.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--cinema-border);
+  border-bottom: 1px solid var(--cinema-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+#app .providers-header h2 {
+  font-size: 1.8rem;
+}
+
+#app .providers-header h2 span {
+  color: var(--cinema-brand);
+}
+
+#app .country-dot {
+  background: var(--cinema-brand);
+}
+
+#app .provider-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+#app .provider-card {
+  width: auto;
+  min-width: 180px;
+  padding: 0.75rem 1rem;
+  border-color: #ffffff1c;
+  border-radius: 9px;
+  background: #1a1e1e;
+}
+
+#app .provider-name {
+  color: #f0f4f2;
+  font-size: 1rem;
+}
+
+#app .group-heading h3 {
+  font-size: 1.15rem;
+}
+
+#app .group-heading p,
+#app .availability-note,
+#app .availability-action p {
+  color: #b4bfbb;
+  font-size: 0.9rem;
+}
+
+#app .availability-link {
+  border-color: #fff;
+  border-radius: 7px;
+  background: #fff;
+  color: #111;
+}
+
+#app .availability-link:hover {
+  background: var(--cinema-brand);
+  border-color: var(--cinema-brand);
+}
+
+#app .providers-attribution a {
+  color: var(--cinema-brand);
+}
+
+#app .providers-attribution p {
+  font-size: 0.8rem;
+}
+
+/* Inputs remain readable in review forms */
+
+#app .movie-details textarea,
+#app .movie-details select,
+#app .movie-details input {
+  font-size: 1rem;
+}
+
+#app .movie-details textarea {
+  min-height: 160px;
+  line-height: 1.75;
+}
+
+#app .details-footer {
+  color: #aab6b1;
+  font-size: 0.85rem;
+}
+
+/* Saved movies */
+
+#app .watchlist-page {
+  width: min(calc(100% - 5rem), 1700px);
+}
+
+#app .watchlist-page h1 span {
+  color: var(--cinema-brand);
+}
+
+#app .watchlist-page .movie-card {
+  border-color: #ffffff16;
+  background: #171a1a;
+}
+
+#app .watchlist-page .movie-info h2 {
+  font-size: 1.05rem;
+}
+
+#app .watchlist-page .page-description {
+  color: #bdc7c2;
+  font-size: 1rem;
+}
+
+/* Responsive */
+
+@media (max-width: 1250px) {
+  #app .movie-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #app .catalog-layout {
+    grid-template-columns: 215px minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  #app .movie-layout {
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 2rem;
+  }
+}
+
+@media (max-width: 900px) {
+  #app .hero-content {
+    width: 85%;
+  }
+
+  #app .catalog-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #app .movie-details,
+  #app .watchlist-page {
+    width: calc(100% - 2.5rem);
+  }
+
+  #app .sidebar {
+    position: static;
+  }
+
+  #app .movie-layout {
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+}
+
+@media (max-width: 720px) {
+  html {
+    font-size: 16px;
+  }
+
+  #app .cinema-hero {
+    min-height: 650px;
+    min-height: 85svh;
+  }
+
+  #app .hero-content {
+    width: 100%;
+    padding: 11rem 1.25rem 6rem;
+  }
+
+  #app .hero-content h1 {
+    font-size: clamp(2.7rem, 10vw, 4rem);
+  }
+
+  #app .hero-shade {
+    background: linear-gradient(
+      0deg,
+      #101111 0%,
+      #101111ed 22%,
+      #10111170 65%,
+      #10111118
+    );
+  }
+
+  #app .hero-bottom {
+    bottom: 1.4rem;
+  }
+
+  #app .film-rail {
+    grid-auto-columns: 190px;
+  }
+
+  #app .movie-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem 0.8rem;
+  }
+
+  #app .movie-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #app .poster-column {
+    width: min(65%, 280px);
+    margin-inline: auto;
+  }
+
+  #app .movie-header h1 {
+    font-size: clamp(2.4rem, 9vw, 3.5rem);
+  }
+
+  #app .provider-card {
+    min-width: 0;
+    flex: 1 1 150px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app .film-card .poster,
+  #app .film-card img {
+    transition: none;
+  }
+}

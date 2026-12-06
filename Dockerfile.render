@@ -1,0 +1,55 @@
+FROM node:24-bookworm-slim AS frontend-build
+
+WORKDIR /src/frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+
+RUN npm ci
+
+COPY frontend/ ./
+
+RUN npm run build
+
+
+FROM golang:1.26-bookworm AS backend-build
+
+WORKDIR /src/backend
+
+COPY backend/go.mod backend/go.sum ./
+
+RUN go mod download
+
+COPY backend/ ./
+
+RUN go test ./...
+
+RUN CGO_ENABLED=0 GOOS=linux go build \
+    -trimpath \
+    -ldflags="-s -w" \
+    -o /out/framelog-api \
+    ./cmd/api
+
+
+FROM alpine:3
+
+RUN apk add --no-cache ca-certificates \
+    && addgroup -S app \
+    && adduser -S -G app app
+
+WORKDIR /app
+
+COPY --from=backend-build --chown=app:app \
+    /out/framelog-api /app/framelog-api
+
+COPY --from=frontend-build --chown=app:app \
+    /src/frontend/dist /app/public
+
+ENV HTTP_ADDR=0.0.0.0:10000
+ENV PORT=10000
+ENV COOKIE_SECURE=true
+
+USER app
+
+EXPOSE 10000
+
+CMD ["/bin/sh", "-c", "export APP_BASE_URL=\"${APP_BASE_URL:-$RENDER_EXTERNAL_URL}\"; exec /app/framelog-api"]

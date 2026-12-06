@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -11,6 +12,8 @@ import (
 type Config struct {
 	TMDBReadAccessToken string
 	DatabaseURL         string
+	HTTPAddr            string
+	CookieSecure        bool
 }
 
 func Load() (Config, error) {
@@ -30,8 +33,28 @@ func Load() (Config, error) {
 		return Config{}, errors.New("DATABASE_URL is required")
 	}
 
+	httpAddr := strings.TrimSpace(os.Getenv("HTTP_ADDR"))
+	if httpAddr == "" {
+		httpAddr = "127.0.0.1:8080"
+	}
+
+	cookieSecure := false
+
+	if raw := strings.TrimSpace(os.Getenv("COOKIE_SECURE")); raw != "" {
+		value, err := strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, errors.New(
+				"COOKIE_SECURE must be true or false",
+			)
+		}
+
+		cookieSecure = value
+	}
+
 	return Config{
 		TMDBReadAccessToken: token,
 		DatabaseURL:         databaseURL,
+		HTTPAddr:            httpAddr,
+		CookieSecure:        cookieSecure,
 	}, nil
 }
