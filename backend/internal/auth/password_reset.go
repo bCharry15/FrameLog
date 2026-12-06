@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
-	"net/textproto"
 	"net/url"
 	"os"
 	"strings"
@@ -44,16 +43,18 @@ type PasswordResetHandler struct {
 func NewPasswordResetHandler(
 	db *pgxpool.Pool,
 ) (*PasswordResetHandler, error) {
-	baseURL := strings.TrimRight(
-		strings.TrimSpace(os.Getenv("APP_BASE_URL")),
-		"/",
-	)
-	username := strings.TrimSpace(os.Getenv("MAIL_USERNAME"))
-	password := strings.ReplaceAll(
-		strings.TrimSpace(os.Getenv("MAIL_APP_PASSWORD")),
-		" ",
-		"",
-	)
+	baseURL := strings.TrimSpace(os.Getenv("APP_BASE_URL"))
+
+	if baseURL == "" {
+		baseURL = strings.TrimSpace(
+			os.Getenv("RENDER_EXTERNAL_URL"),
+		)
+	}
+
+	baseURL = strings.TrimRight(baseURL, "/")
+
+	sender := strings.TrimSpace(os.Getenv("MAIL_FROM"))
+	apiKey := strings.TrimSpace(os.Getenv("BREVO_API_KEY"))
 
 	parsedURL, err := url.Parse(baseURL)
 	if err != nil {
@@ -76,21 +77,28 @@ func NewPasswordResetHandler(
 		)
 	}
 
-	address, err := mail.ParseAddress(username)
-	if err != nil || address.Address != username || password == "" {
+	address, err := mail.ParseAddress(sender)
+	if err != nil || address.Address != sender {
 		return nil, errors.New(
-			"MAIL_USERNAME and MAIL_APP_PASSWORD are required",
+			"MAIL_FROM must be a valid verified sender email",
 		)
 	}
 
+	if apiKey == "" {
+		return nil, errors.New("BREVO_API_KEY is required")
+	}
+
 	handler := &PasswordResetHandler{
-		db:           db,
-		baseURL:      baseURL,
-		mailUsername: username,
-		mailPassword: password,
-		queue:        make(chan string, 32),
-		hashSlots:    make(chan struct{}, 2),
-		rates:        make(map[string]resetRateEntry),
+		db:      db,
+		baseURL: baseURL,
+
+		// Keep existing fields to preserve the rest of the handler.
+		mailUsername: sender,
+		mailPassword: apiKey,
+
+		queue:     make(chan string, 32),
+		hashSlots: make(chan struct{}, 2),
+		rates:     make(map[string]resetRateEntry),
 	}
 
 	go handler.processRequests()
@@ -253,17 +261,18 @@ func (h *PasswordResetHandler) Forgot(
 func (h *PasswordResetHandler) processRequests() {
 	for email := range h.queue {
 		if err := h.createAndSend(email); err != nil {
-			// Do not log credentials, reset tokens, or email contents.
-			var smtpError *textproto.Error
+			var apiError *resetEmailAPIError
 
-			if errors.As(err, &smtpError) {
+			if errors.As(err, &apiError) {
 				log.Printf(
-					"Password recovery SMTP error: code=%d message=%s",
-					smtpError.Code,
-					smtpError.Msg,
+					"Password recovery email API failed: status=%d",
+					apiError.StatusCode,
 				)
 			} else {
-				log.Printf("Password recovery failed: %T", err)
+				log.Printf(
+					"Password recovery failed: %T",
+					err,
+				)
 			}
 		}
 	}

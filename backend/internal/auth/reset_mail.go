@@ -1,103 +1,113 @@
 package auth
 
 import (
+	"bytes"
 	"context"
-	"crypto/tls"
+	"encoding/json"
 	"fmt"
-	"net"
-	"net/smtp"
+	"io"
+	"net/http"
 	"time"
 )
 
+type resetEmailAPIError struct {
+	StatusCode int
+}
+
+func (e *resetEmailAPIError) Error() string {
+	return fmt.Sprintf(
+		"email provider returned HTTP %d",
+		e.StatusCode,
+	)
+}
+
+var resetEmailHTTPClient = &http.Client{
+	Timeout: 8 * time.Second,
+
+	// Do not forward the API key through redirects.
+	CheckRedirect: func(
+		req *http.Request,
+		via []*http.Request,
+	) error {
+		return http.ErrUseLastResponse
+	},
+}
+
 func sendResetEmail(
 	ctx context.Context,
-	username string,
-	password string,
+	sender string,
+	apiKey string,
 	recipient string,
 	resetURL string,
 ) error {
-	const host = "smtp.gmail.com"
+	type address struct {
+		Name  string `json:"name,omitempty"`
+		Email string `json:"email"`
+	}
 
-	connection, err := (&net.Dialer{
-		Timeout: 5 * time.Second,
-	}).DialContext(ctx, "tcp", host+":587")
+	payload := struct {
+		Sender      address   `json:"sender"`
+		To          []address `json:"to"`
+		Subject     string    `json:"subject"`
+		TextContent string    `json:"textContent"`
+	}{
+		Sender: address{
+			Name:  "FrameLog",
+			Email: sender,
+		},
+		To: []address{
+			{Email: recipient},
+		},
+		Subject: "Restablece tu acceso a FrameLog",
+		TextContent: fmt.Sprintf(
+			"Recibimos una solicitud para cambiar tu contraseña de FrameLog.\n"+
+				"\n"+
+				"Abre este enlace en los próximos 15 minutos:\n"+
+				"%s\n"+
+				"\n"+
+				"El enlace solo se puede usar una vez.\n"+
+				"Si no solicitaste este cambio, ignora este correo.\n"+
+				"Tu contraseña actual sigue funcionando hasta que completes el cambio.\n",
+			resetURL,
+		),
+	}
+
+	body, err := json.Marshal(payload)
 	if err != nil {
-		return err
-	}
-	defer connection.Close()
-
-	deadline := time.Now().Add(10 * time.Second)
-	if contextDeadline, ok := ctx.Deadline(); ok &&
-		contextDeadline.Before(deadline) {
-		deadline = contextDeadline
+		return fmt.Errorf("encode recovery email: %w", err)
 	}
 
-	if err := connection.SetDeadline(deadline); err != nil {
-		return err
-	}
-
-	client, err := smtp.NewClient(connection, host)
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		"https://api.brevo.com/v3/smtp/email",
+		bytes.NewReader(body),
+	)
 	if err != nil {
-		return err
-	}
-	defer client.Close()
-
-	if err := client.StartTLS(&tls.Config{
-		ServerName: host,
-		MinVersion: tls.VersionTLS12,
-	}); err != nil {
-		return err
+		return fmt.Errorf("create recovery email request: %w", err)
 	}
 
-	if err := client.Auth(
-		smtp.PlainAuth("", username, password, host),
-	); err != nil {
-		return err
-	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("api-key", apiKey)
 
-	if err := client.Mail(username); err != nil {
-		return err
-	}
-
-	if err := client.Rcpt(recipient); err != nil {
-		return err
-	}
-
-	writer, err := client.Data()
+	response, err := resetEmailHTTPClient.Do(request)
 	if err != nil {
-		return err
+		return fmt.Errorf("request recovery email: %w", err)
 	}
+	defer response.Body.Close()
 
-	message := fmt.Sprintf(
-		"From: FrameLog <%s>\r\n"+
-			"To: %s\r\n"+
-			"Subject: Restablece tu acceso a FrameLog\r\n"+
-			"MIME-Version: 1.0\r\n"+
-			"Content-Type: text/plain; charset=UTF-8\r\n"+
-			"\r\n"+
-			"Recibimos una solicitud para cambiar tu clave de FrameLog.\r\n"+
-			"\r\n"+
-			"Abre este enlace en los proximos 15 minutos:\r\n"+
-			"%s\r\n"+
-			"\r\n"+
-			"El enlace solo se puede usar una vez.\r\n"+
-			"Si no solicitaste este cambio, ignora este correo.\r\n"+
-			"Tu clave actual sigue funcionando hasta que completes el cambio.\r\n",
-		username,
-		recipient,
-		resetURL,
+	// Drain a limited response without logging email content or tokens.
+	_, _ = io.Copy(
+		io.Discard,
+		io.LimitReader(response.Body, 64*1024),
 	)
 
-	if _, err := writer.Write([]byte(message)); err != nil {
-		_ = writer.Close()
-		return err
+	if response.StatusCode != http.StatusCreated {
+		return &resetEmailAPIError{
+			StatusCode: response.StatusCode,
+		}
 	}
 
-	if err := writer.Close(); err != nil {
-		return err
-	}
-
-	// The server has accepted the message after Data.Close succeeds.
-	_ = client.Quit()
 	return nil
 }
