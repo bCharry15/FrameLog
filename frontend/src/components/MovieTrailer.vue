@@ -6,17 +6,50 @@ interface Trailer {
   key: string
   official: boolean
   iso_639_1: string
+  iso_3166_1: string
 }
+
+type TrailerLanguage = 'original' | 'es-419' | 'es-ES'
 
 const props = defineProps<{
   movieId: number
 }>()
 
+const language = ref<TrailerLanguage>('original')
 const trailer = ref<Trailer | null>(null)
 const loading = ref(true)
 const errorMessage = ref('')
 const playing = ref(false)
 const retryVersion = ref(0)
+
+const languageNames = new Intl.DisplayNames(['es'], {
+  type: 'language',
+})
+
+const selectedLabel = computed(() => {
+  switch (language.value) {
+    case 'es-419':
+      return 'Español Latinoamérica'
+    case 'es-ES':
+      return 'Español España'
+    default:
+      return 'Idioma original'
+  }
+})
+
+const trailerLabel = computed(() => {
+  if (language.value !== 'original') return selectedLabel.value
+
+  const code = trailer.value?.iso_639_1
+  if (!code) return 'Idioma original'
+
+  try {
+    const name = languageNames.of(code)
+    return name ? `Idioma original · ${name}` : 'Idioma original'
+  } catch {
+    return 'Idioma original'
+  }
+})
 
 const embedUrl = computed(() =>
   trailer.value
@@ -31,10 +64,17 @@ const youtubeUrl = computed(() =>
 )
 
 watch(
-  () => [props.movieId, retryVersion.value] as const,
-  async ([movieId], _previous, onCleanup) => {
+  () => [
+    props.movieId,
+    language.value,
+    retryVersion.value,
+  ] as const,
+  async ([movieId, selectedLanguage], _previous, onCleanup) => {
     const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), 14000)
+    const timeout = window.setTimeout(
+      () => controller.abort(),
+      14000,
+    )
     let active = true
 
     onCleanup(() => {
@@ -49,14 +89,21 @@ watch(
     trailer.value = null
 
     try {
+      const params = new URLSearchParams({
+        language: selectedLanguage,
+      })
+
       const response = await fetch(
-        `/api/v1/movies/${movieId}/trailer`,
+        `/api/v1/movies/${movieId}/trailer?${params}`,
         { signal: controller.signal },
       )
 
-      if (!response.ok) throw new Error('TRAILER_REQUEST_FAILED')
+      if (!response.ok) {
+        throw new Error('TRAILER_REQUEST_FAILED')
+      }
 
-      const data: { trailer: Trailer | null } = await response.json()
+      const data: { trailer: Trailer | null } =
+        await response.json()
 
       if (!active) return
 
@@ -70,7 +117,8 @@ watch(
       trailer.value = data.trailer
     } catch {
       if (active) {
-        errorMessage.value = 'No pudimos consultar el tráiler.'
+        errorMessage.value =
+          'No pudimos consultar el tráiler. Intenta de nuevo.'
       }
     } finally {
       window.clearTimeout(timeout)
@@ -85,26 +133,38 @@ watch(
   <section class="trailer-section">
     <div class="trailer-heading">
       <h2>Un vistazo a la película</h2>
-      <span v-if="trailer">
-        {{ trailer.iso_639_1 === 'es' ? 'En español' : 'En inglés' }}
-      </span>
+
+      <label class="language-picker">
+        <span>Idioma del tráiler</span>
+
+        <select v-model="language">
+          <option value="original">Idioma original</option>
+          <option value="es-419">Español Latinoamérica</option>
+          <option value="es-ES">Español España</option>
+        </select>
+      </label>
     </div>
 
     <p v-if="loading" class="trailer-message" role="status">
-      Buscando el tráiler…
+      Buscando el tráiler en {{ selectedLabel.toLowerCase() }}…
     </p>
 
     <div v-else-if="errorMessage" class="trailer-message">
       <p role="alert">{{ errorMessage }}</p>
-      <button type="button" @click="retryVersion++">Reintentar</button>
+      <button type="button" @click="retryVersion++">
+        Reintentar
+      </button>
     </div>
 
     <template v-else-if="trailer">
+      <p class="trailer-language">{{ trailerLabel }}</p>
+
       <div class="video-container">
         <iframe
           v-if="playing"
+          :key="trailer.key"
           :src="embedUrl"
-          :title="trailer.name"
+          :title="`${trailer.name} · ${trailerLabel}`"
           allow="encrypted-media; picture-in-picture; fullscreen"
           allowfullscreen
           referrerpolicy="strict-origin-when-cross-origin"
@@ -132,9 +192,20 @@ watch(
       </a>
     </template>
 
-    <p v-else class="trailer-message">
-      No encontramos un tráiler disponible para esta película.
-    </p>
+    <div v-else class="trailer-message" role="status">
+      <p>
+        No encontramos un tráiler disponible en
+        {{ selectedLabel.toLowerCase() }} para esta película.
+      </p>
+
+      <button
+        v-if="language !== 'original'"
+        type="button"
+        @click="language = 'original'"
+      >
+        Buscar en idioma original
+      </button>
+    </div>
   </section>
 </template>
 
@@ -148,23 +219,50 @@ watch(
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
+  gap: 1rem;
   margin-bottom: 1rem;
 }
 
 .trailer-heading h2 {
+  margin: 0;
   font-size: 1.4rem;
 }
 
-.trailer-heading > span {
-  color: #aeb6c8;
-  font-size: 0.8rem;
+.language-picker {
+  display: grid;
+  gap: 0.4rem;
+  color: #bdc5d5;
+  font-size: 0.9rem;
+}
+
+.language-picker select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 2rem 0.65rem 0.85rem;
+  border: 1px solid #ffffff30;
+  border-radius: 10px;
+  background: #141a20;
+  color: #f2f3f7;
+  font: inherit;
+  cursor: pointer;
+  color-scheme: dark;
+}
+
+.language-picker select:focus-visible,
+.video-cover:focus-visible {
+  outline: 2px solid #29d99b;
+  outline-offset: 4px;
+}
+
+.trailer-language {
+  margin-bottom: 0.8rem;
+  color: #29d99b;
+  font-size: 0.95rem;
 }
 
 .video-container {
   overflow: hidden;
   width: 100%;
-  min-height: 200px;
   aspect-ratio: 16 / 9;
   border: 1px solid #ffffff1a;
   border-radius: 16px;
@@ -186,12 +284,12 @@ iframe {
   width: 100%;
   height: 100%;
   margin: 0;
-  padding: 1.5rem;
+  padding: 1rem;
   border: 0;
   border-radius: 0;
   background:
-    radial-gradient(ellipse at center, #ffca651a, transparent 65%),
-    linear-gradient(135deg, #1c2436, #10131c);
+    radial-gradient(ellipse at center, #29d99b1a, transparent 65%),
+    linear-gradient(135deg, #1c2830, #10131c);
   color: #f2f3f7;
   cursor: pointer;
 }
@@ -199,34 +297,53 @@ iframe {
 .play-icon {
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
   padding-left: 4px;
-  border: 1px solid #ffca6550;
+  border: 1px solid #29d99b60;
   border-radius: 50%;
-  background: #ffca6515;
-  color: #ffca65;
+  background: #29d99b15;
+  color: #29d99b;
   font-size: 1.4rem;
 }
 
 .video-cover > span:last-child {
+  display: -webkit-box;
   max-width: 100%;
-  color: #aeb6c8;
-  font-size: 0.8rem;
+  overflow: hidden;
+  color: #bdc5d5;
+  font-size: 0.9rem;
   overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .youtube-link {
   display: inline-block;
-  margin-top: 0.75rem;
-  color: #ffca65;
-  font-size: 0.8rem;
+  margin-top: 0.85rem;
+  color: #29d99b;
+  font-size: 0.95rem;
 }
 
 .trailer-message {
-  padding: 1rem;
-  border: 1px solid #ffffff15;
+  padding: 1.25rem;
+  border: 1px solid #ffffff20;
   border-radius: 12px;
-  color: #aeb6c8;
+  color: #bdc5d5;
+  line-height: 1.6;
+}
+
+.trailer-message p {
+  margin: 0;
+}
+
+.trailer-message button {
+  margin-top: 1rem;
+}
+
+@media (max-width: 600px) {
+  .language-picker {
+    width: 100%;
+  }
 }
 </style>

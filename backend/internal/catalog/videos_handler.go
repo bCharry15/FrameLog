@@ -24,10 +24,27 @@ func (h *Handler) GetTrailer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	preference := r.URL.Query().Get("language")
+	if preference == "" {
+		preference = "original"
+	}
+
+	switch preference {
+	case "original", "es-419", "es-ES":
+	default:
+		writeError(
+			w,
+			http.StatusBadRequest,
+			"INVALID_TRAILER_LANGUAGE",
+			"Choose original, es-419, or es-ES.",
+		)
+		return
+	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), 11*time.Second)
 	defer cancel()
 
-	trailer, err := h.client.Trailer(ctx, movieID)
+	trailer, err := h.client.Trailer(ctx, movieID, preference)
 
 	if errors.Is(err, tmdb.ErrMovieNotFound) {
 		writeError(
